@@ -516,8 +516,7 @@ struct robot
                     pausedMS = 0;
                     leftTimer.clear();
                     rightTimer.clear();
-                    continue;
-                }
+                }else{ 
 
                 // If right sensor is still on the table, keep driving right motor
                 if (OPTICAL.isNearObject() && !right_edge_found)
@@ -554,6 +553,7 @@ struct robot
                     motors.stop(brake);
                 task::sleep(10);
             }
+        }
 
             // Stop completely once both edges are found
             motors.stop(brake);
@@ -779,6 +779,7 @@ struct robot
             }
             if (!leftOn || !rightOn)
             {
+                reachedEdge = true;
                 motors.stop(brake);
 
                 // On the clockwise perimeter the outside edge is on the left
@@ -806,15 +807,14 @@ struct robot
                         pausedMS += driveTimer.time(msec) - recoveryStart;
                         drivePID.previousError = 0;
                         drivePID.previousTime = drivePID.PIDtimer.time(msec);
-                        continue;
+                        reachedEdge = false;
+                    }else{
+                        // A front corner can also trigger the left sensor first.
+                        turn_heading(headingError(targetHeading));
+                        if (cleaningFailed)
+                            return;
                     }
-
-                    // A front corner can also trigger the left sensor first.
-                    turn_heading(headingError(targetHeading));
-                    if (cleaningFailed)
-                        return;
                 }
-
                 if (expectedMM > 0 && travelledMM < expectedMM - EDGE_APPROACH_MM)
                 {
                     stopCleaning("Unexpected early edge");
@@ -901,6 +901,9 @@ struct robot
     }
 
     // Richard ----------------------------------------------------------------------------------------
+    //This function will run the automatic rectangular table cleaning routine.
+    //It will measure four side from motor encoders, use them to space alternating rows, 
+    //then make one additional cleaning near the side edge
     void automaticCleaning()
     {
         const float MAX_STEP_MM = 80;
@@ -975,12 +978,13 @@ struct robot
                 return;
             }
         }
+        //average one opposite pair.
         const float lengthMM = (sidesMM[0] + sidesMM[2]) / 2;
         const float widthMM = fmin(sidesMM[1], sidesMM[3]) - 10;
-        rows = (int)ceil(widthMM / MAX_STEP_MM) + 1; // Add a row to eliminate dead zone
+        rows = (int)ceil(widthMM / MAX_STEP_MM) + 1; //ajust this number if you want the spacing to be smaller
         stepMM = widthMM / (rows - 1);
 
-        // Keep the original row loop, Each row follows one of two fixed headings
+        // Clean each row in the opposite direction from the previous row.
         float shiftedMM = 0;
         bool finished = false;
         for (int row = 0; row < rows; ++row)
@@ -1001,6 +1005,7 @@ struct robot
                 if (cleaningFailed)
                     return;
                 const float startMM = driveEncoderMM();
+                //subtract actual sideways travel so the next move correts accumulated errors.
                 if (!driveDistance((row + 1) * stepMM - shiftedMM, 15))
                     return;
                 shiftedMM += driveEncoderMM() - startMM;
@@ -1041,6 +1046,8 @@ struct robot
         Brain.Screen.setCursor(2, 1);
         Brain.Screen.print("Span L %.0f W %.0f", lengthMM, widthMM + 10);
     }
+
+    //this motor driving functions is for manual control.
     void driveMotor(motor &m, double speed)
     { // mannual control
         if (speed > MAX_SPEED)
@@ -1061,7 +1068,8 @@ struct robot
             m.spin(forward, speed, percent);
         }
     }
-
+    //Drive using controller and position the collector for the requested turn.
+    //E up to exit the program, left joystick for forward/backward, and right joysitck is for turning
     void Manual_Control()
     {
         motors.stop(brake);
@@ -1103,8 +1111,7 @@ struct robot
             {
                 running = setCollector(desiredCollector);
                 collectorState = desiredCollector;
-                continue;
-            }
+            }else{
 
             double leftSpeed = forwardInput + turnInput;
             double rightSpeed = forwardInput - turnInput;
@@ -1124,12 +1131,13 @@ struct robot
 
             wait(10, msec);
         }
+        }
 
         motors.stop(brake);
         BRUSH.stop(coast);
         COLLECTOR.stop(hold);
     }
-
+    //drive a distance
     bool driveDistance(float targetDistance, float targetSpeed)
     {
         motors.stop(brake);
@@ -1143,7 +1151,7 @@ struct robot
         float rightStart = RM.position(degrees);
         float travelled = 0;
         float pausedMS = 0;
-        float timeoutMS = 5000 + fabs(targetDistance) * 50;
+        float timeoutMS = 5000 + fabs(targetDistance) * 50; //timeout time base on the length of the moving
         directionType direction = targetDistance >= 0 ? forward : reverse;
         const float targetHeading = BrainInertial.rotation(degrees);
         PIDcontroller drivePID(0.88, 0, 0.3, 20);
@@ -1171,6 +1179,7 @@ struct robot
                 stopCleaning("Edge during distance move");
                 return false;
             }
+            // Apply a signed heading correction of at most six percentage points.
             float error = headingError(targetHeading);
             float correction = fmin(6.0f, drivePID.calculatePID(error));
             if (error < 0)
@@ -1253,7 +1262,7 @@ struct robot
         }
     }
 
-    float pauseForObstacle_heading() // For straight driving
+    float pauseForObstacle_heading() // For straight driving, using gyro detection
     {
         if (!collisionMonitor.detectCollisionLin())
             return 0;
@@ -1275,7 +1284,7 @@ struct robot
         return pauseTimer.time(msec);
     }
 
-    float pauseForObstacle()
+    float pauseForObstacle() //for turning, using buumper
     {
         if (!BUMPER.pressing())
             return 0;
@@ -1296,6 +1305,7 @@ struct robot
         TOUCHLED.setColor(color::green);
         return pauseTimer.time(msec);
     }
+    
     void circle_algo()
     {
         const float CLEANING_WIDTH_MM = 210.0f;
