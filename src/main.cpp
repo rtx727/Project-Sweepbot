@@ -6,7 +6,6 @@
 #include <math.h>
 #include <string.h>
 
-
 #include "vex.h"
 
 using namespace vex;
@@ -14,42 +13,39 @@ using namespace vex;
 // Brain should be defined by default
 brain Brain;
 
-
 // START IQ MACROS
-#define waitUntil(condition)                                                   \
-  do {                                                                         \
-    wait(5, msec);                                                             \
-  } while (!(condition))
+#define waitUntil(condition) \
+    do                       \
+    {                        \
+        wait(5, msec);       \
+    } while (!(condition))
 
-#define repeat(iterations)                                                     \
-  for (int iterator = 0; iterator < iterations; iterator++)
+#define repeat(iterations) \
+    for (int iterator = 0; iterator < iterations; iterator++)
 // END IQ MACROS
-
 
 // Robot configuration code.
 inertial BrainInertial = inertial();
 
-
 // generating and setting random seed
-void initializeRandomSeed(){
-  wait(100,msec);
-  double xAxis = BrainInertial.acceleration(xaxis) * 1000;
-  double yAxis = BrainInertial.acceleration(yaxis) * 1000;
-  double zAxis = BrainInertial.acceleration(zaxis) * 1000;
-  // Combine these values into a single integer
-  int seed = int(
-    xAxis + yAxis + zAxis
-  );
-  // Set the seed
-  srand(seed); 
+void initializeRandomSeed()
+{
+    wait(100, msec);
+    double xAxis = BrainInertial.acceleration(xaxis) * 1000;
+    double yAxis = BrainInertial.acceleration(yaxis) * 1000;
+    double zAxis = BrainInertial.acceleration(zaxis) * 1000;
+    // Combine these values into a single integer
+    int seed = int(
+        xAxis + yAxis + zAxis);
+    // Set the seed
+    srand(seed);
 }
 
+void vexcodeInit()
+{
 
-
-void vexcodeInit() {
-
-  // Initializing random seed.
-  initializeRandomSeed(); 
+    // Initializing random seed.
+    initializeRandomSeed();
 }
 
 #pragma endregion VEXcode Generated Robot Configuration
@@ -187,7 +183,7 @@ struct PIDcontroller
 };
 
 /*
-// Struct to track robot position and heading
+// Struct to track robot position and heading - not needed
 struct pose
 {
     float x;
@@ -246,6 +242,7 @@ struct collisionMonitor
         // Destructor
     }
 
+    //Resets stored values in when a movement function ends
     void reset()
     {
         collisionDetected = false;
@@ -262,9 +259,10 @@ struct collisionMonitor
         prevGz = BrainInertial.gyroRate(zaxis, dps);
     }
 
+    // Detects collisions based on linear acceleration
     bool detectCollisionLin()
     {
-        const float JERK_THRESHOLD = 10.0; // Collision threshold in m/s^3
+        const float JERK_THRESHOLD = 13.0; // Collision threshold in m/s^3
         const float COUNT_WINDOW_S = 0.15f;
         const float FLAG_HOLD_S = 0.5f;
 
@@ -401,7 +399,7 @@ struct robot
     ~robot() {}
 
     // Methods
-
+    //Allow robot to calibrate sensors
     void calibrateSensors()
     {
         Brain.Screen.printAt(2, 50, "Calibrating Sensors");
@@ -415,13 +413,13 @@ struct robot
         // Full brightness so every colour is clearly visible
         TOUCHLED.setBrightness(100);
     }
-
+    // Calculate the distance traveled by the robot based on encoder values
     float driveEncoderMM()
     {
         // Average the left and right motor encoders to get the distance traveled in mm
         return (LM.position(degrees) + RM.position(degrees)) / 2.0f * 200.0f / 360.0f;
     }
-
+    // Calculate the error in the robot's heading
     float headingError(float targetHeading)
     {
         float error = fmod(targetHeading - BrainInertial.rotation(degrees), 360.0f);
@@ -432,6 +430,7 @@ struct robot
         return error;
     }
 
+    // Stop the robot and display a message
     void stopCleaning(const char *message)
     {
         cleaningFailed = true;
@@ -516,7 +515,8 @@ struct robot
                     pausedMS = 0;
                     leftTimer.clear();
                     rightTimer.clear();
-                }else{ 
+                    continue;
+                }
 
                 // If right sensor is still on the table, keep driving right motor
                 if (OPTICAL.isNearObject() && !right_edge_found)
@@ -553,7 +553,6 @@ struct robot
                     motors.stop(brake);
                 task::sleep(10);
             }
-        }
 
             // Stop completely once both edges are found
             motors.stop(brake);
@@ -653,8 +652,6 @@ struct robot
         float Ki = 0.00028;
         float Kd = 0.8;
 
-        // Changing Ki based on error
-
         float integralZone = 90; // only apply Ki in this zone (degrees of a turn)
         PIDcontroller turnPID = PIDcontroller(Kp, Ki, Kd, integralZone);
         bool settled = false;
@@ -728,14 +725,17 @@ struct robot
         return;
     }
     // Riley ------------------------------------------------------------------------------------------
-    // Params: Velocity, heading
-    // Purpose: Drives forward using gyro sensor
-    // Outputs: None
+    
+
+    //Overloaded function for 0 degrees and not during perimeter survey
     void drivingHeading()
     {
         drivingHeading(BrainInertial.rotation(degrees), 0, false);
     }
 
+    // Params: Velocity, heading, perimeter mode flag
+    // Purpose: Drives forward using gyro sensor
+    // Outputs: None
     void drivingHeading(float targetHeading, float expectedMM, bool perimeter)
     {
         if (cleaningFailed)
@@ -750,7 +750,7 @@ struct robot
         float Kp = 0.88;
         float Ki = 0.0;
         float Kd = 0.3;
-        float integralZone = 20;
+        const float integralZone = 20;
         PIDcontroller drivePID(Kp, Ki, Kd, integralZone);
         // Let the original PID's 500 ms startup interval finish while stationary
         // Otherwise its small correction output lets each new row drift sideway
@@ -768,18 +768,19 @@ struct robot
             bool collidetect = collisionMonitor.detectCollisionLin();
             const float travelledMM = driveEncoderMM() - startMM;
             const float elapsedMS = driveTimer.time(msec) - pausedMS;
+            //If both sensors are on table
             if (leftOn && rightOn)
             {
-                if (BUMPER.pressing() || collidetect) // RICHARD LOOK HERE on this line
+                if (BUMPER.pressing() || collidetect)
                 {
                     pausedMS += pauseForObstacle_heading();
                     drivePID.previousError = 0;
                     drivePID.previousTime = drivePID.PIDtimer.time(msec);
                 }
             }
+            //If one of the sensors is of the table, stop and correct
             if (!leftOn || !rightOn)
             {
-                reachedEdge = true;
                 motors.stop(brake);
 
                 // On the clockwise perimeter the outside edge is on the left
@@ -807,14 +808,15 @@ struct robot
                         pausedMS += driveTimer.time(msec) - recoveryStart;
                         drivePID.previousError = 0;
                         drivePID.previousTime = drivePID.PIDtimer.time(msec);
-                        reachedEdge = false;
-                    }else{
-                        // A front corner can also trigger the left sensor first.
-                        turn_heading(headingError(targetHeading));
-                        if (cleaningFailed)
-                            return;
+                        continue;
                     }
+
+                    // A front corner can also trigger the left sensor first.
+                    turn_heading(headingError(targetHeading));
+                    if (cleaningFailed)
+                        return;
                 }
+
                 if (expectedMM > 0 && travelledMM < expectedMM - EDGE_APPROACH_MM)
                 {
                     stopCleaning("Unexpected early edge");
@@ -824,7 +826,8 @@ struct robot
                 continue;
             }
             const float limitMM = expectedMM > 0 ? expectedMM + 120 : 4000;
-            if (elapsedMS > 65000 || travelledMM >= limitMM)
+            // If driving for too long, 
+            if (elapsedMS > 85000 || travelledMM >= limitMM)
             {
                 stopCleaning("Straight travel limit");
                 return;
@@ -836,7 +839,7 @@ struct robot
                 correctionMagnitude = MAX_CORRECTION;
             if (error < 0)
                 correctionMagnitude = -correctionMagnitude;
-            // Correct small errors too, so repeated rows do not drift sideways.
+            // Correct small errors too, so repeated rows do not drift sideways
             float correction = correctionMagnitude;
             float leftSpeed = speed + correction;
             float rightSpeed = speed - correction;
@@ -901,9 +904,7 @@ struct robot
     }
 
     // Richard ----------------------------------------------------------------------------------------
-    //This function will run the automatic rectangular table cleaning routine.
-    //It will measure four side from motor encoders, use them to space alternating rows, 
-    //then make one additional cleaning near the side edge
+    //Cleaning routine for a rectangular table
     void automaticCleaning()
     {
         const float MAX_STEP_MM = 80;
@@ -911,6 +912,7 @@ struct robot
         float stepMM = 0;
         cleaningFailed = false;
 
+        // Setup collector position
         motors.stop(brake);
         Brain.Screen.clearScreen();
         Brain.Screen.setCursor(1, 1);
@@ -978,13 +980,12 @@ struct robot
                 return;
             }
         }
-        //average one opposite pair.
         const float lengthMM = (sidesMM[0] + sidesMM[2]) / 2;
         const float widthMM = fmin(sidesMM[1], sidesMM[3]) - 10;
-        rows = (int)ceil(widthMM / MAX_STEP_MM) + 1; //ajust this number if you want the spacing to be smaller
+        rows = (int)ceil(widthMM / MAX_STEP_MM) + 1; // Add a row to eliminate dead zone
         stepMM = widthMM / (rows - 1);
 
-        // Clean each row in the opposite direction from the previous row.
+        // Keep the original row loop, Each row follows one of two fixed headings
         float shiftedMM = 0;
         bool finished = false;
         for (int row = 0; row < rows; ++row)
@@ -1005,7 +1006,6 @@ struct robot
                 if (cleaningFailed)
                     return;
                 const float startMM = driveEncoderMM();
-                //subtract actual sideways travel so the next move correts accumulated errors.
                 if (!driveDistance((row + 1) * stepMM - shiftedMM, 15))
                     return;
                 shiftedMM += driveEncoderMM() - startMM;
@@ -1013,8 +1013,8 @@ struct robot
             }
         }
 
-        // Fixing "Dead zone"
-        //  Move to the side edge, back up for turning clearance, then clean one final pass opposite the previous row
+        // Fixing "Dead zone" - one extra pass to clean the area missed by the last row
+        //  Move to the side edge, then clean one final pass opposite the previous row
         turn_heading(headingError(edgeHeading + 270));
         if (cleaningFailed)
             return;
@@ -1047,7 +1047,7 @@ struct robot
         Brain.Screen.print("Span L %.0f W %.0f", lengthMM, widthMM + 10);
     }
 
-    //this motor driving functions is for manual control.
+    //Drive function for manual control
     void driveMotor(motor &m, double speed)
     { // mannual control
         if (speed > MAX_SPEED)
@@ -1068,12 +1068,12 @@ struct robot
             m.spin(forward, speed, percent);
         }
     }
-    //Drive using controller and position the collector for the requested turn.
-    //E up to exit the program, left joystick for forward/backward, and right joysitck is for turning
+
+    // Manual control of the robot using the controller
     void Manual_Control()
     {
         motors.stop(brake);
-        COLLECTOR.resetPosition();
+
         bool running = setCollector(0);
         int collectorState = 0;
 
@@ -1111,7 +1111,8 @@ struct robot
             {
                 running = setCollector(desiredCollector);
                 collectorState = desiredCollector;
-            }else{
+                continue;
+            }
 
             double leftSpeed = forwardInput + turnInput;
             double rightSpeed = forwardInput - turnInput;
@@ -1131,13 +1132,12 @@ struct robot
 
             wait(10, msec);
         }
-        }
 
         motors.stop(brake);
         BRUSH.stop(coast);
         COLLECTOR.stop(hold);
     }
-    //drive a distance
+
     bool driveDistance(float targetDistance, float targetSpeed)
     {
         motors.stop(brake);
@@ -1151,7 +1151,7 @@ struct robot
         float rightStart = RM.position(degrees);
         float travelled = 0;
         float pausedMS = 0;
-        float timeoutMS = 5000 + fabs(targetDistance) * 50; //timeout time base on the length of the moving
+        float timeoutMS = 5000 + fabs(targetDistance) * 50;
         directionType direction = targetDistance >= 0 ? forward : reverse;
         const float targetHeading = BrainInertial.rotation(degrees);
         PIDcontroller drivePID(0.88, 0, 0.3, 20);
@@ -1179,7 +1179,6 @@ struct robot
                 stopCleaning("Edge during distance move");
                 return false;
             }
-            // Apply a signed heading correction of at most six percentage points.
             float error = headingError(targetHeading);
             float correction = fmin(6.0f, drivePID.calculatePID(error));
             if (error < 0)
@@ -1225,7 +1224,7 @@ struct robot
                 if (feedbackTimer.time(msec) > 500)
                 {
                     TOUCHLED.setColor(color::red);
-                    Brain.playSound(alarm);
+                    Brain.playNote(6, 9, 250);
                     wait(50, msec);
                     TOUCHLED.off();
                     feedbackTimer.reset();
@@ -1252,7 +1251,7 @@ struct robot
                     if (feedbackTimer.time(msec) > 500)
                     {
                         TOUCHLED.setColor(color::red);
-                        Brain.playSound(alarm);
+                        Brain.playNote(6, 9, 250);
                         wait(50, msec);
                         TOUCHLED.off();
                         feedbackTimer.reset();
@@ -1262,7 +1261,8 @@ struct robot
         }
     }
 
-    float pauseForObstacle_heading() // For straight driving, using gyro detection
+    //Pause robot for obstacle removal, returns time paused in milliseconds
+    float pauseForObstacle_heading() // For straight driving
     {
         if (!collisionMonitor.detectCollisionLin())
             return 0;
@@ -1284,7 +1284,8 @@ struct robot
         return pauseTimer.time(msec);
     }
 
-    float pauseForObstacle() //for turning, using buumper
+    //Pause robot for obstacle removal, returns time paused in milliseconds
+    float pauseForObstacle() // Uses bumper for right turns
     {
         if (!BUMPER.pressing())
             return 0;
@@ -1305,7 +1306,8 @@ struct robot
         TOUCHLED.setColor(color::green);
         return pauseTimer.time(msec);
     }
-    
+
+    //Cleaning routine for circular table
     void circle_algo()
     {
         const float CLEANING_WIDTH_MM = 210.0f;
@@ -1510,15 +1512,9 @@ struct robot
     {
         // 1 for rectangle, 2 for circle, 3 for manual
         int selection = 1;
-        int hue = 0;
+
         do
-        {    
-            TOUCHLED.setColor(hue);
-            color rainbow;
-            rainbow.hsv(hue, 1.0, 1.0); // hue, saturation, value
-            TOUCHLED.setColor(rainbow);
-            hue = (hue + 5) % 360;
-            wait(50, msec);
+        {
             // find the right display
             if (selection == 1)
             {
@@ -1592,6 +1588,7 @@ struct robot
 
 /*
 // Test functions----------------------------------------------------------------------------------
+//Run through different angled turns to test PID abilities and tune
 void testPIDTurning()
 {
     turn_heading(40);
@@ -1607,6 +1604,7 @@ void testPIDTurning()
     turn_heading(-20);
 }
 
+//Test the robot's ability to find the perpendicularity with table
 void test_find_absolute_heading()
 {
     find_absolute_heading();
