@@ -1137,7 +1137,7 @@ struct robot
         BRUSH.stop(coast);
         COLLECTOR.stop(hold);
     }
-
+//Drive a signed distance while holding the IMU heading recorded at entry
     bool driveDistance(float targetDistance, float targetSpeed)
     {
         motors.stop(brake);
@@ -1145,24 +1145,23 @@ struct robot
             return false;
         if (targetSpeed <= 0 || targetSpeed > MAX_SPEED)
             return false;
-
+        // Convert the absolute distance in mm to encoder degrees using 200 mm per revolution
         float targetDegree = fabs(targetDistance) / 200.0 * 360.0;
         float leftStart = LM.position(degrees);
         float rightStart = RM.position(degrees);
         float travelled = 0;
         float pausedMS = 0;
         float timeoutMS = 5000 + fabs(targetDistance) * 50;
-        directionType direction = targetDistance >= 0 ? forward : reverse;
+        directionType direction = targetDistance >= 0 ? forward : reverse; //initial heading
         const float targetHeading = BrainInertial.rotation(degrees);
         PIDcontroller drivePID(0.88, 0, 0.3, 20);
         timer moveTimer;
         moveTimer.reset();
 
-        // RICHARD LOOK HERE
         float pauseMS = 0;
         collisionMonitor.reset();
 
-        while (travelled < targetDegree &&
+        while (travelled < targetDegree && //continue until the target is reached
                moveTimer.time(msec) - pausedMS < timeoutMS) // ADD COLLISION DETECTION HERE
         {
             if (BUMPER.pressing() || collisionMonitor.detectCollisionLin())
@@ -1174,19 +1173,21 @@ struct robot
 
             if (direction == forward &&
                 (!DISTANCE.isObjectDetected() || DISTANCE.objectDistance(mm) >= 100 ||
-                 !OPTICAL.isNearObject()))
+                 !OPTICAL.isNearObject())) //edge check
             {
                 stopCleaning("Edge during distance move");
                 return false;
             }
-            float error = headingError(targetHeading);
-            float correction = fmin(6.0f, drivePID.calculatePID(error));
+            float error = headingError(targetHeading); //find the signed error from the initial heading
+            float correction = fmin(6.0f, drivePID.calculatePID(error)); //cap the correction magnitude
             if (error < 0)
                 correction = -correction;
+            // Positive motor speed drives forward. Negative motor speed drives backward
             const float speed = direction == forward ? targetSpeed : -targetSpeed;
-            LM.spin(forward, speed + correction, percent);
+            LM.spin(forward, speed + correction, percent); 
             RM.spin(forward, speed - correction, percent);
             wait(10, msec);
+            //average the encoder changes
             travelled = (fabs(LM.position(degrees) - leftStart) +
                          fabs(RM.position(degrees) - rightStart)) /
                         2.0;
