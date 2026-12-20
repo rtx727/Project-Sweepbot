@@ -5,7 +5,8 @@ SweepBot is a VEX IQ (2nd gen) robot that sweeps debris off dining tables and wi
 We built it for MTE 100 (Mechatronics Engineering, University of Waterloo, Fall 2026) as Team 27. The idea came from the residence dining halls, where it was often hard to find a clean table and there weren't enough staff to keep up.
 
 - CAD (Onshape): https://cad.onshape.com/documents/4ad8d210dcf2ae8f283fa851/w/64493d9c762f3486748952aa/e/8cbe4eb1f56cf326cc22955f
-- Prototype photos: [`Prototype Pic/`](Prototype%20Pic/)
+- Demo Videos: https://youtube.com/shorts/T52Hs3l1fgc
+- Photos: [`Prototype Pic/`](Prototype%20Pic/)
 - Source code: [`src/main.cpp`](src/main.cpp)
 
 ## Results
